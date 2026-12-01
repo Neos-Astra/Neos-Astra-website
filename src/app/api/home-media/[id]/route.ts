@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/superadmin/prisma/client";
 import { auth } from "@/superadmin/auth";
 import { canManageHomeMedia } from "@/lib/permissions";
@@ -48,6 +49,7 @@ export async function DELETE(
       }
     }
 
+    revalidatePath("/");
     return NextResponse.json({ message: "Media deleted successfully" });
   } catch (error: any) {
     console.error("Error deleting home media:", error);

@@ -34,7 +34,7 @@ export default function HomeMediaManagement() {
   const fetchMedia = async (showLoadingSpinner = false) => {
     try {
       if (showLoadingSpinner) setLoading(true);
-      const res = await fetch("/api/home-media");
+      const res = await fetch(`/api/home-media?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
       if (Array.isArray(data)) setMediaList(data);
     } catch (err) {
@@ -137,10 +137,11 @@ export default function HomeMediaManagement() {
     setMediaList((prev) => prev.filter((m) => m.id !== id));
     try {
       const res = await fetch(`/api/home-media/${id}`, { method: "DELETE" });
-      if (res.ok) {
+      if (res.ok || res.status === 404) {
         showToast("Photo deleted.");
       } else {
-        showToast("Failed to delete photo", "error");
+        const data = await res.json().catch(() => null);
+        showToast(data?.error || "Failed to delete photo", "error");
         fetchMedia(false);
       }
     } catch (err) {
@@ -398,4 +399,4 @@ export default function HomeMediaManagement() {
       )}
     </AdminShell>
   );
-}
+}

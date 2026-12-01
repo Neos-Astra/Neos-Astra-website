@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/superadmin/prisma/client";
 import { auth } from "@/superadmin/auth";
 import { canManageHomeMedia } from "@/lib/permissions";
 import { writeFile } from "fs/promises";
 import path from "path";
 import fs from "fs";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -13,7 +16,7 @@ export async function GET() {
     });
     return NextResponse.json(media, {
       headers: {
-        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": "no-store, max-age=0",
       },
     });
   } catch (error) {
@@ -116,6 +119,7 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidatePath("/");
     return NextResponse.json(media, { status: 201 });
   } catch (error: any) {
     console.error("Home media upload route error:", error);
