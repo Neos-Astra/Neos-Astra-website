@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
         <div style="margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #666; text-align: center;">
           <p style="margin: 0;">This is an automated official fee receipt from <strong>Neos Astra School of Innovation</strong>.</p>
-          <p style="margin: 4px 0 0 0;">For any questions, reach out to <a href="mailto:contact@neosastra.com" style="color: #0284c7;">contact@neosastra.com</a> or +91 9348059284.</p>
+          <p style="margin: 4px 0 0 0;">For any questions, reach out to <a href="mailto:admisson@neosastra.com" style="color: #0284c7;">admisson@neosastra.com</a> or +91 9348059284.</p>
         </div>
       </div>
     `;

@@ -30,8 +30,11 @@ export const sendMail = async (to: string, subject: string, html: string) => {
     },
   });
 
+  const fromEmail = (process.env.SMTP_FROM || user).trim();
+
   const info = await transporter.sendMail({
-    from: `"Neos Astra School of Innovation" <${user}>`,
+    from: `"Neos Astra School of Innovation" <${fromEmail}>`,
+    replyTo: fromEmail,
     to: cleanTo,
     subject,
     html,
