@@ -107,7 +107,38 @@ export async function POST(request: Request) {
       }
     }
 
-    // Find most recent INITIATED PaymentIntent within last 20 minutes matching the same amount
+    // 1. Also match any recent PENDING PaymentOrder (by exact amountPaise within 20 mins) -> mark OBSERVED
+    const amountPaise = Math.round(amountNum * 100);
+    const pendingOrders: Array<{ id: string; orderId: string; studentName: string }> =
+      await prisma.$queryRawUnsafe(
+        `SELECT "id", "orderId", "studentName"
+         FROM "PaymentOrder"
+         WHERE "status" = 'PENDING'
+           AND "amountPaise" = $1
+           AND "createdAt" >= NOW() - INTERVAL '20 minutes'
+         ORDER BY "createdAt" DESC
+         LIMIT 1`,
+        amountPaise
+      );
+
+    if (pendingOrders.length > 0) {
+      const po = pendingOrders[0];
+      await prisma.$executeRawUnsafe(
+        `UPDATE "PaymentOrder"
+         SET "status" = 'OBSERVED',
+             "settlementState" = 'NOT_RECONCILED',
+             "utrNumber" = COALESCE(NULLIF($1, ''), "utrNumber"),
+             "observedAt" = NOW(),
+             "reconcileNotes" = $2,
+             "updatedAt" = NOW()
+         WHERE "id" = $3`,
+        utr || "",
+        `Auto-Observed via Bank/Gmail Alert${payerName ? ` (Payer: ${payerName})` : ""}`,
+        po.id
+      );
+    }
+
+    // 2. Find most recent INITIATED PaymentIntent within last 20 minutes matching the same amount
     const recentIntents: Array<{
       id: string;
       registrationNo: string;

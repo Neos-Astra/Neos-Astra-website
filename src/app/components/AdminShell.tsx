@@ -28,6 +28,7 @@ const ALL_NAV = [
   { label: "Enrollments",  href: "/superadmin/enrollments",  icon: GraduationCap,   color: "#4ADE80", superOnly: false },
   { label: "Fee & Pay",    href: "/superadmin/payments",     icon: CreditCard,      color: "#38BDF8", superOnly: false },
   { label: "Pay Proofs",   href: "/superadmin/payment-submissions", icon: FileCheck, color: "#A78BFA", superOnly: false },
+  { label: "Reconcile",    href: "/superadmin/reconciliation", icon: ShieldCheck,   color: "#34D399", superOnly: false },
   { label: "Courses",      href: "/superadmin/course",       icon: BookOpen,        color: "#8B7CFF", superOnly: false },
   { label: "Team",         href: "/superadmin/team",         icon: Users,           color: "#F472B6", superOnly: false },
   { label: "Home Photos",  href: "/superadmin/home-media",   icon: ImageIcon,       color: "#60A5FA", superOnly: false },

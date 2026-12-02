@@ -210,6 +210,35 @@ model PaymentIntent {
   @@index([status, createdAt])
 }
 
+model PaymentOrder {
+  id                String    @id @default(cuid())
+  orderId           String    @unique
+  registrationNo    String
+  enrollmentId      String?
+  studentName       String
+  studentEmail      String
+  schoolName        String?   @default("")
+  classGrade        String?   @default("")
+  amountPaise       Int
+  youpiPaymentId    String?   @unique
+  checkoutUrl       String?
+  upiUri            String?
+  utrNumber         String?
+  status            String    @default("PENDING") // PENDING, OBSERVED, RECONCILED, FAILED, EXPIRED
+  settlementState   String    @default("NOT_RECONCILED") // NOT_RECONCILED, RECONCILED
+  webhookDeliveryId String?   @unique
+  observedAt        DateTime?
+  reconciledAt      DateTime?
+  reconciledBy      String?
+  reconcileNotes    String?   @default("")
+  expiresAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([registrationNo, status])
+  @@index([status, createdAt])
+}
+
 model JobOpening {
   id           String   @id @default(cuid())
   title        String
