@@ -187,6 +187,20 @@ model PaymentSubmission {
   @@index([status, createdAt])
 }
 
+model PaymentIntent {
+  id             String   @id @default(cuid())
+  registrationNo String?  @default("")
+  studentName    String
+  schoolName     String
+  emailId        String
+  classGrade     String?  @default("")
+  amount         String
+  status         String   @default("INITIATED") // INITIATED, MATCHED
+  createdAt      DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
 model JobOpening {
   id           String   @id @default(cuid())
   title        String

@@ -56,13 +56,17 @@ export default function DirectUPIPaymentPage() {
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [proofSubmitted, setProofSubmitted] = useState(false);
+  const [autoVerified, setAutoVerified] = useState(false);
+  const [intentId, setIntentId] = useState<string | null>(null);
   const [extraProofSaved, setExtraProofSaved] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(240); // 4 minutes = 240 seconds
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Merchant payment configuration
-  const MERCHANT_UPI_ID = "3451323a@bandhan";
-  const PAYEE_NAME = "Neos Astra";
-  const TRANSACTION_NOTE = "Neos Astra Student Registration";
+  // Merchant payment configuration (defaults to test UPI; switch via NEXT_PUBLIC_MERCHANT_UPI_ID in .env / Vercel)
+  const MERCHANT_UPI_ID = process.env.NEXT_PUBLIC_MERCHANT_UPI_ID || "navintiwari72798-2@okaxis";
+  const PAYEE_NAME = process.env.NEXT_PUBLIC_PAYEE_NAME || "Neos Astra";
+  const cleanRegForNote = regNo.trim() !== "NA-" ? ` (${regNo.trim().toUpperCase()})` : "";
+  const TRANSACTION_NOTE = `Neos Astra Fee${cleanRegForNote}`;
 
   // Dynamic Amount Calculations
   const numericAmount = parseFloat(paymentAmount) || 0;
@@ -75,6 +79,41 @@ export default function DirectUPIPaymentPage() {
   )}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${encodeURIComponent(
     formattedAmount
   )}&cu=INR&tn=${encodeURIComponent(TRANSACTION_NOTE)}`;
+
+  // 4-minute countdown timer for scanner & UPI session (Desktop + Mobile)
+  useEffect(() => {
+    if (!paymentInitiated || proofSubmitted || timeLeft <= 0) return;
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [paymentInitiated, proofSubmitted, timeLeft]);
+
+  // Auto-poll PaymentIntent every 3s so QR closes automatically when Bank/UPI webhook verifies payment
+  useEffect(() => {
+    if (!paymentInitiated || proofSubmitted || !intentId) return;
+    const poll = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/payment-intents?id=${encodeURIComponent(intentId)}`, {
+          cache: "no-store",
+        });
+        const data = await res.json();
+        if (res.ok && data.status === "MATCHED") {
+          setAutoVerified(true);
+          setProofSubmitted(true);
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+    }, 3000);
+    return () => clearInterval(poll);
+  }, [paymentInitiated, proofSubmitted, intentId]);
+
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   // Detect mobile vs desktop
   useEffect(() => {
@@ -194,7 +233,28 @@ export default function DirectUPIPaymentPage() {
       return;
     }
 
+    // Silently record hidden payment intent (for auto-matching when UPI notification arrives — NOT shown in Pay Proofs)
+    const cleanRegNo = regNo.trim() !== "NA-" ? regNo.trim().toUpperCase() : "";
+    fetch("/api/payment-intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        registrationNo: cleanRegNo,
+        studentName: studentName.trim(),
+        schoolName: schoolName.trim(),
+        emailId: emailId.trim().toLowerCase(),
+        classGrade: classGrade.trim(),
+        amount: formattedAmount,
+      }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.intentId) setIntentId(d.intentId);
+      })
+      .catch((err) => console.warn("Intent log error:", err));
+
     // Move to Step 2 (UPI App / QR Code + Proof Submission) without saving unpaid record to DB
+    setTimeLeft(240);
     setPaymentInitiated(true);
 
     // If on mobile, immediately trigger the UPI URI to launch installed UPI apps (GPay, PhonePe, Paytm, BHIM)
@@ -530,17 +590,31 @@ export default function DirectUPIPaymentPage() {
           <div className="rounded-2xl border border-[#1D2436] bg-[#0F1420] p-6 sm:p-8 shadow-2xl space-y-6">
             {/* Status Banner */}
             {proofSubmitted ? (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
-                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
-                  <Clock className="h-5 w-5 animate-pulse" />
+              autoVerified ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
+                  <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+                    <ShieldCheck className="h-6 w-6" />
+                  </div>
+                  <h2 className="text-base font-bold text-emerald-300">
+                    Payment Received &amp; Verified!
+                  </h2>
+                  <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
+                    Thank you, <strong className="text-[#F3F6FB]">{studentName}</strong>! Your UPI payment of <strong className="text-emerald-400">{displayAmount}</strong> has been automatically verified and saved.
+                  </p>
                 </div>
-                <h2 className="text-base font-bold text-amber-300">
-                  Payment submitted — awaiting verification.
-                </h2>
-                <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
-                  Thank you, <strong className="text-[#F3F6FB]">{studentName}</strong>! Your payment proof has been saved. Our admin team will verify your payment through Bandhan Bank Merchant Pay transaction history.
-                </p>
-              </div>
+              ) : (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
+                  <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+                    <Clock className="h-5 w-5 animate-pulse" />
+                  </div>
+                  <h2 className="text-base font-bold text-amber-300">
+                    Payment submitted — awaiting verification.
+                  </h2>
+                  <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
+                    Thank you, <strong className="text-[#F3F6FB]">{studentName}</strong>! Your payment proof has been saved. Our admin team will verify your payment through Bandhan Bank Merchant Pay transaction history.
+                  </p>
+                </div>
+              )
             ) : (
               <div className="rounded-xl border border-[#4DE8E0]/30 bg-[#4DE8E0]/10 p-4 text-center">
                 <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#4DE8E0]/20 text-[#4DE8E0]">
@@ -582,11 +656,50 @@ export default function DirectUPIPaymentPage() {
               </div>
             </div>
 
-            {/* Mobile UPI App Launcher & Fallback */}
-            {isMobileDevice ? (
+            {/* 4-Minute Countdown Timer Banner (Both Laptop & Phone) */}
+            {!proofSubmitted && (
+              <div
+                className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs ${
+                  timeLeft === 0
+                    ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                    : timeLeft <= 30
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                    : "border-[#4DE8E0]/30 bg-[#4DE8E0]/5 text-[#4DE8E0]"
+                }`}
+              >
+                <span className="flex items-center gap-2 font-semibold">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  {timeLeft === 0 ? "Payment Session Expired" : "Payment Scanner Valid For"}
+                </span>
+                <span className="font-mono text-sm font-bold tracking-wider">
+                  {formatTime(timeLeft)}
+                </span>
+              </div>
+            )}
+
+            {/* Mobile UPI App Launcher & Desktop QR Scanner (Hidden once payment is confirmed/verified) */}
+            {!proofSubmitted && (timeLeft === 0 ? (
+              <div className="rounded-xl border border-rose-500/30 bg-[#0A0D16] p-6 text-center space-y-3">
+                <AlertCircle className="h-8 w-8 text-rose-400 mx-auto" />
+                <p className="text-sm font-bold text-[#F3F6FB]">
+                  4:00 Minute Timer Expired
+                </p>
+                <p className="text-xs text-[#8891A8]">
+                  For security, this payment session has expired. Click below to restart the 4-minute scanner.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTimeLeft(240)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#4DE8E0] px-5 py-2.5 text-xs font-bold text-[#090C14] hover:opacity-90 transition-all cursor-pointer"
+                >
+                  Restart 4:00 Timer &amp; Show Scanner
+                </button>
+              </div>
+            ) : isMobileDevice ? (
               <div className="rounded-xl border border-[#1D2436] bg-[#0A0D16] p-4 text-center space-y-3">
                 <p className="text-xs text-[#8891A8]">
-                  Did your UPI app not open automatically? Click below to retry:
+                  Did your UPI app not open automatically? Click below to retry within{" "}
+                  <strong className="text-[#4DE8E0] font-mono">{formatTime(timeLeft)}</strong>:
                 </p>
                 <a
                   href={upiPaymentUri}
@@ -623,7 +736,7 @@ export default function DirectUPIPaymentPage() {
                   Amount: <strong className="text-[#4DE8E0]">{displayAmount}</strong> • Payee: <strong className="text-[#F3F6FB]">{PAYEE_NAME}</strong>
                 </div>
               </div>
-            )}
+            ))}
 
             {/* Manual UPI ID Details with 1-Click Copy */}
             <div className="rounded-xl border border-[#1D2436] bg-[#0A0D16] p-4 space-y-2">
