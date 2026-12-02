@@ -89,13 +89,13 @@ export default function Navbar() {
           </ul>
         </nav>
 
-        {/* Login CTA (desktop) — navigates to /admin/login page */}
+        {/* Pay Now CTA (desktop) — navigates to /pay page */}
         <Link
-          href="/admin/login"
-          id="navbar-login-btn"
+          href="/pay"
+          id="navbar-pay-btn"
           className="hidden rounded-md bg-[#4DE8E0] px-5 py-2.5 text-sm font-semibold text-[#090C12] transition-transform hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(77,232,224,0.25)] md:inline-block"
         >
-          Login
+          Pay Now
         </Link>
 
         {/* Mobile toggle */}
@@ -137,11 +137,11 @@ export default function Navbar() {
           <CareerNavItem onClick={() => setMenuOpen(false)} />
           <li className="pt-2">
             <Link
-              href="/admin/login"
+              href="/pay"
               onClick={() => setMenuOpen(false)}
               className="block w-full rounded-md bg-[#4DE8E0] px-5 py-3 text-center text-sm font-semibold text-[#090C14]"
             >
-              Login
+              Pay Now
             </Link>
           </li>
         </ul>

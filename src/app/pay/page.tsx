@@ -166,7 +166,7 @@ export default function DirectUPIPaymentPage() {
     setTimeout(() => setCopiedUpi(false), 2500);
   };
 
-  // Handle Main Pay Now Button Click
+  // Handle Main Pay Now Button Click (does NOT save to DB yet — only opens UPI / QR)
   const handlePayNow = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
@@ -193,86 +193,75 @@ export default function DirectUPIPaymentPage() {
       return;
     }
 
-    setIsSubmitting(true);
+    // Move to Step 2 (UPI App / QR Code + Proof Submission) without saving unpaid record to DB
+    setPaymentInitiated(true);
 
+    // If on mobile, immediately trigger the UPI URI to launch installed UPI apps (GPay, PhonePe, Paytm, BHIM)
+    if (isMobileDevice) {
+      window.location.href = upiPaymentUri;
+    }
+  };
+
+  // Save to database ONLY when user submits UTR Number or Payment Screenshot after paying
+  const handleProofSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage("");
+
+    if (!utrNumber.trim() && !file) {
+      setErrorMessage("Please enter the 12-digit UPI UTR / Reference number or attach a payment screenshot.");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      // 1. Immediately record registration into database so Admin sees it in Pay Proofs
-      const res = await fetch("/api/payment-submissions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentName: studentName.trim(),
-          schoolName: schoolName.trim(),
-          emailId: emailId.trim().toLowerCase(),
-          classGrade: classGrade.trim(),
-          utrNumber: "",
-          amount: formattedAmount,
-          paymentMethod: "UPI",
-        }),
-      });
+      const cleanRegNo = regNo.trim() !== "NA-" ? regNo.trim().toUpperCase() : "";
+      let res: Response;
+
+      if (file) {
+        const formData = new FormData();
+        if (cleanRegNo) formData.append("registrationNo", cleanRegNo);
+        formData.append("studentName", studentName.trim());
+        formData.append("schoolName", schoolName.trim());
+        formData.append("emailId", emailId.trim().toLowerCase());
+        formData.append("classGrade", classGrade.trim());
+        formData.append("utrNumber", utrNumber.trim());
+        formData.append("amount", formattedAmount);
+        formData.append("screenshot", file);
+
+        res = await fetch("/api/payment-submissions", {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        res = await fetch("/api/payment-submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            registrationNo: cleanRegNo,
+            studentName: studentName.trim(),
+            schoolName: schoolName.trim(),
+            emailId: emailId.trim().toLowerCase(),
+            classGrade: classGrade.trim(),
+            utrNumber: utrNumber.trim(),
+            amount: formattedAmount,
+            paymentMethod: "UPI",
+          }),
+        });
+      }
 
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "Failed to record registration. Please try again.");
-        setIsSubmitting(false);
+        setErrorMessage(data.error || "Failed to submit payment proof. Please try again.");
         return;
       }
 
       if (data.submission?.id) {
         setSubmittedRecordId(data.submission.id);
       }
-
-      // 2. Set flow state to payment initiated (shows "Payment submitted — awaiting verification")
-      setPaymentInitiated(true);
-
-      // 3. If on mobile, immediately trigger the UPI URI to launch installed UPI apps (GPay, PhonePe, Paytm, BHIM)
-      if (isMobileDevice) {
-        window.location.href = upiPaymentUri;
-      }
-    } catch (err) {
-      console.error("Payment initiation error:", err);
-      setErrorMessage("Unable to initiate payment. Please check your internet connection.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Optional: Submit UTR Number or Screenshot after returning from UPI App
-  const handleProofSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!submittedRecordId && !utrNumber.trim() && !file) {
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      if (file) {
-        const formData = new FormData();
-        formData.append("studentName", studentName.trim());
-        formData.append("schoolName", schoolName.trim());
-        formData.append("emailId", emailId.trim());
-        formData.append("classGrade", classGrade.trim());
-        formData.append("utrNumber", utrNumber.trim());
-        formData.append("screenshot", file);
-
-        await fetch("/api/payment-submissions", {
-          method: "POST",
-          body: formData,
-        });
-      } else if (submittedRecordId && utrNumber.trim()) {
-        await fetch(`/api/payment-submissions/${submittedRecordId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            status: "PENDING",
-            adminNotes: `Class: ${classGrade} | Direct UPI ₹${formattedAmount} | UTR: ${utrNumber.trim()}`,
-          }),
-        });
-      }
-
       setProofSubmitted(true);
     } catch (err) {
       console.error("Proof submission error:", err);
+      setErrorMessage("Network error while submitting payment proof. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -503,17 +492,31 @@ export default function DirectUPIPaymentPage() {
           /* ================= STEP 2: POST-PAYMENT CONFIRMATION & QR / VERIFICATION ================= */
           <div className="rounded-2xl border border-[#1D2436] bg-[#0F1420] p-6 sm:p-8 shadow-2xl space-y-6">
             {/* Status Banner */}
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
-              <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
-                <Clock className="h-5 w-5 animate-pulse" />
+            {proofSubmitted ? (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center">
+                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+                  <Clock className="h-5 w-5 animate-pulse" />
+                </div>
+                <h2 className="text-base font-bold text-amber-300">
+                  Payment submitted — awaiting verification.
+                </h2>
+                <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
+                  Thank you, <strong className="text-[#F3F6FB]">{studentName}</strong>! Your payment proof has been saved. Our admin team will verify your payment through Bandhan Bank Merchant Pay transaction history.
+                </p>
               </div>
-              <h2 className="text-base font-bold text-amber-300">
-                Payment submitted — awaiting verification.
-              </h2>
-              <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
-                Thank you, <strong className="text-[#F3F6FB]">{studentName}</strong>! Your registration has been received. Our admin team will verify your payment through Bandhan Bank Merchant Pay transaction history.
-              </p>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-[#4DE8E0]/30 bg-[#4DE8E0]/10 p-4 text-center">
+                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#4DE8E0]/20 text-[#4DE8E0]">
+                  <Smartphone className="h-5 w-5" />
+                </div>
+                <h2 className="text-base font-bold text-[#F3F6FB]">
+                  Complete Payment &amp; Submit Proof
+                </h2>
+                <p className="mt-1 text-xs text-[#8891A8] max-w-md mx-auto">
+                  Pay <strong className="text-[#4DE8E0]">{displayAmount}</strong> via UPI below, then enter your <strong className="text-[#F3F6FB]">UTR Number</strong> or upload a <strong className="text-[#F3F6FB]">Screenshot</strong> to submit. Your record is only saved after you submit proof.
+                </p>
+              </div>
+            )}
 
             {/* Registration Summary Card */}
             <div className="rounded-xl border border-[#1D2436] bg-[#0A0D16] p-4 text-xs space-y-2">
@@ -613,15 +616,22 @@ export default function DirectUPIPaymentPage() {
               </div>
             </div>
 
-            {/* Optional UTR / Screenshot Attachment */}
+            {/* Required UTR / Screenshot Confirmation */}
             {!proofSubmitted ? (
               <form onSubmit={handleProofSubmit} className="space-y-4 pt-2 border-t border-[#1D2436]">
+                {errorMessage && (
+                  <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
                 <div>
                   <label className="text-xs font-semibold text-[#F3F6FB] block mb-1">
-                    Have you completed the payment? (Optional)
+                    Confirm Your Payment (UTR Number or Screenshot Required) <span className="text-rose-400">*</span>
                   </label>
                   <p className="text-[11px] text-[#8891A8] mb-2">
-                    Enter the 12-digit UPI UTR number from your payment app to speed up verification:
+                    After paying in your UPI app, enter the 12-digit UPI UTR / Reference number or attach a screenshot below:
                   </p>
                   <input
                     type="text"
@@ -632,10 +642,10 @@ export default function DirectUPIPaymentPage() {
                   />
                 </div>
 
-                {/* Optional Screenshot */}
+                {/* Payment Screenshot */}
                 <div>
                   <label className="text-xs font-semibold text-[#8891A8] block mb-1">
-                    Attach Payment Screenshot (Optional)
+                    Attach Payment Screenshot (or enter UTR above)
                   </label>
                   <input
                     ref={fileInputRef}
@@ -675,19 +685,29 @@ export default function DirectUPIPaymentPage() {
                   )}
                 </div>
 
-                {(utrNumber.trim() || file) && (
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMessage("");
+                      setPaymentInitiated(false);
+                    }}
+                    className="sm:w-1/3 rounded-xl border border-[#1D2436] bg-[#0A0D16] hover:bg-[#151B2B] text-xs font-semibold text-[#8891A8] py-3 transition-colors cursor-pointer"
+                  >
+                    ← Edit Details
+                  </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full rounded-xl bg-[#1D2436] hover:bg-[#2A344E] text-xs font-bold text-[#F3F6FB] py-2.5 transition-colors cursor-pointer"
+                    className="sm:w-2/3 rounded-xl bg-gradient-to-r from-[#4DE8E0] to-[#3B82F6] text-xs font-bold text-[#090C14] py-3 hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
                   >
-                    {isSubmitting ? "Submitting Proof..." : "Submit UTR / Screenshot for Faster Verification"}
+                    {isSubmitting ? "Submitting Proof..." : "Confirm & Submit Payment Proof"}
                   </button>
-                )}
+                </div>
               </form>
             ) : (
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-center text-xs text-emerald-400">
-                <Check className="h-4 w-4 inline mr-1" /> UTR / Proof submitted! Admin will verify it shortly.
+                <Check className="h-4 w-4 inline mr-1" /> Payment proof submitted! Admin will verify it shortly.
               </div>
             )}
 

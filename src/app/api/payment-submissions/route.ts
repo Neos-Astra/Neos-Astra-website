@@ -92,7 +92,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // If no screenshot was uploaded (e.g. initial Direct UPI click), use clean default
+    if (!utrNumber && !screenshotUrl) {
+      return NextResponse.json(
+        { error: "Please provide a UPI UTR / Reference number or payment screenshot." },
+        { status: 400 }
+      );
+    }
+
+    // If only UTR was provided without screenshot, use clean default placeholder
     if (!screenshotUrl) {
       screenshotUrl = "/logo.jpg";
     }
