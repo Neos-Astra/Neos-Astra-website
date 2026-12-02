@@ -15,6 +15,7 @@ export async function POST(request: Request) {
     let screenshotUrl = "";
     let amount = "2006";
     let registrationNo = "";
+    let paymentConfirmed = false;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
       classGrade = (body.classGrade || body.class || "").trim();
       utrNumber = (body.utrNumber || "").trim();
       screenshotUrl = (body.screenshotUrl || "").trim();
+      paymentConfirmed = Boolean(body.paymentConfirmed);
       if (body.amount) amount = String(body.amount).trim();
     } else {
       const formData = await request.formData();
@@ -92,9 +94,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!utrNumber && !screenshotUrl) {
+    if (!paymentConfirmed && !utrNumber && !screenshotUrl) {
       return NextResponse.json(
-        { error: "Please provide a UPI UTR / Reference number or payment screenshot." },
+        { error: "Please confirm payment or provide a UPI UTR / Reference number or payment screenshot." },
         { status: 400 }
       );
     }
